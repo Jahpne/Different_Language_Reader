@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CodeShift — AI Coding Assistant</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Clash+Display:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#080b10;
+  --surf:#0e1218;
+  --surf2:#151b24;
+  --surf3:#1c2430;
+  --border:#1e2a38;
+  --accent:#00d4ff;
+  --accent2:#7c3aed;
+  --green:#00ff88;
+  --amber:#ffb300;
+  --red:#ff4560;
+  --text:#e2eaf5;
+  --muted:#4a5568;
+  --muted2:#2d3748;
+}
+
+body{
+  background:var(--bg);
+  color:var(--text);
+  font-family:'JetBrains Mono',monospace;
+  min-height:100vh;
+  overflow-x:hidden;
+}
+
+/* Grid bg */
+body::before{
+  content:'';
+  position:fixed;inset:0;
+  background-image:
+    linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+  background-size:40px 40px;
+  pointer-events:none;
+  z-index:0;
+}
+
+/* ── HEADER ── */
+.header{
+  position:relative;z-index:10;
+  padding:18px 32px;
+  border-bottom:1px solid var(--border);
+  background:rgba(8,11,16,0.95);
+  backdrop-filter:blur(10px);
+  display:flex;align-items:center;justify-content:space-between;
+}
+.logo{
+  font-family:'JetBrains Mono',monospace;
+  font-weight:700;font-size:20px;
+  display:flex;align-items:center;gap:10px;
+}
+.logo-icon{
+  width:34px;height:34px;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  border-radius:8px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:16px;
+}
+.logo span{color:var(--accent)}
+.header-right{display:flex;align-items:center;gap:12px}
+.api-badge{
+  font-size:10px;color:var(--muted);
+  border:1px solid var(--border);
+  padding:4px 10px;border-radius:20px;
+  display:flex;align-items:center;gap:5px;
+}
+.api-dot{width:6px;height:6px;border-radius:50%;background:var(--green);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(0,255,136,.4)}50%{opacity:.7;box-shadow:0 0 0 4px rgba(0,255,136,0)}}
+
+/* ── API KEY INPUT ── */
+.api-setup{
+  position:relative;z-index:10;
+  background:linear-gradient(135deg,rgba(0,212,255,0.05),rgba(124,58,237,0.05));
+  border-bottom:1px solid var(--border);
+  padding:12px 32px;
+  display:flex;align-items:center;gap:12px;
+  flex-wrap:wrap;
+}
+.api-setup label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;white-space:nowrap}
+.api-input{
+  flex:1;min-width:200px;max-width:400px;
+  background:var(--surf2);border:1px solid var(--border);
+  color:var(--text);font-family:'JetBrains Mono',monospace;font-size:12px;
+  padding:8px 12px;border-radius:8px;outline:none;
+  transition:border-color .2s;
+}
+.api-input:focus{border-color:var(--accent)}
+.api-input::placeholder{color:var(--muted)}
+.api-note{font-size:10px;color:var(--muted);flex:1}
+
+/* ── MAIN LAYOUT ── */
+.main{
+  position:relative;z-index:10;
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  grid-template-rows:auto 1fr;
+  gap:0;
+  height:calc(100vh - 110px);
+}
+
+/* ── MODE TABS ── */
+.mode-tabs{
+  grid-column:1/-1;
+  display:flex;
+  background:var(--surf);
+  border-bottom:1px solid var(--border);
+  padding:0 32px;
+  gap:4px;
+  padding-top:8px;
+}
+.mode-tab{
+  padding:10px 20px;
+  font-family:'JetBrains Mono',monospace;
+  font-size:11px;text-transform:uppercase;letter-spacing:1px;
+  color:var(--muted);background:none;border:none;
+  border-bottom:2px solid transparent;
+  cursor:pointer;transition:all .2s;white-space:nowrap;
+}
+.mode-tab:hover{color:var(--text)}
+.mode-tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+
+/* ── PANELS ── */
+.panel{
+  display:flex;flex-direction:column;
+  overflow:hidden;
+  border-right:1px solid var(--border);
+}
+.panel-header{
+  padding:12px 20px;
+  background:var(--surf);
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;
+  flex-shrink:0;
+}
+.panel-title{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px}
+.panel-actions{display:flex;gap:6px}
+
+/* Language selector */
+.lang-select{
+  background:var(--surf2);border:1px solid var(--border);
+  color:var(--text);font-family:'JetBrains Mono',monospace;font-size:11px;
+  padding:5px 10px;border-radius:6px;outline:none;cursor:pointer;
+  transition:border-color .2s;
+}
+.lang-select:focus{border-color:var(--accent)}
+
+/* Code editors */
+.code-editor{
+  flex:1;
+  background:var(--surf);
+  border:none;outline:none;resize:none;
+  color:#abb2bf;
+  font-family:'JetBrains Mono',monospace;font-size:13px;
+  padding:20px;line-height:1.7;
+  width:100%;
+  overflow-y:auto;
+}
+.code-editor::placeholder{color:var(--muted2);font-size:12px;line-height:2}
+
+/* Output panel */
+.output-panel{
+  display:flex;flex-direction:column;
+  overflow:hidden;
+  background:var(--surf);
+}
+.output-content{
+  flex:1;overflow-y:auto;
+  padding:20px;
+}
+.output-content::-webkit-scrollbar{width:4px}
+.output-content::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.output-content pre{
+  background:var(--surf2)!important;
+  border:1px solid var(--border);
+  border-radius:10px;
+  padding:16px;
+  overflow-x:auto;
+  font-size:13px;
+  line-height:1.7;
+}
+.output-content code{font-family:'JetBrains Mono',monospace!important}
+.output-text{
+  font-size:13px;line-height:1.8;
+  color:var(--text);
+  white-space:pre-wrap;
+}
+
+/* ── TASK INPUT (for "write code" mode) ── */
+.task-input{
+  flex:1;
+  background:var(--surf);
+  border:none;outline:none;resize:none;
+  color:var(--text);
+  font-family:'JetBrains Mono',monospace;font-size:13px;
+  padding:20px;line-height:1.7;
+  width:100%;
+}
+.task-input::placeholder{color:var(--muted2);font-size:12px;line-height:2}
+
+/* ── ACTION BAR ── */
+.action-bar{
+  grid-column:1/-1;
+  background:var(--surf);
+  border-top:1px solid var(--border);
+  padding:14px 24px;
+  display:flex;align-items:center;gap:12px;
+  flex-wrap:wrap;
+  flex-shrink:0;
+  position:sticky;bottom:0;
+}
+
+.run-btn{
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  color:#000;border:none;
+  padding:12px 28px;border-radius:10px;
+  font-family:'JetBrains Mono',monospace;font-weight:700;font-size:13px;
+  cursor:pointer;transition:all .2s;
+  display:flex;align-items:center;gap:8px;
+  white-space:nowrap;
+}
+.run-btn:hover{transform:scale(1.03);box-shadow:0 0 20px rgba(0,212,255,0.3)}
+.run-btn:active{transform:scale(.97)}
+.run-btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+
+.clear-btn{
+  background:var(--surf2);border:1px solid var(--border);
+  color:var(--muted);font-family:'JetBrains Mono',monospace;font-size:12px;
+  padding:11px 18px;border-radius:10px;cursor:pointer;transition:all .2s;
+}
+.clear-btn:hover{color:var(--text);border-color:var(--red)}
+
+.copy-btn{
+  background:var(--surf2);border:1px solid var(--border);
+  color:var(--muted);font-family:'JetBrains Mono',monospace;font-size:12px;
+  padding:11px 18px;border-radius:10px;cursor:pointer;transition:all .2s;
+  margin-left:auto;
+}
+.copy-btn:hover{color:var(--green);border-color:var(--green)}
+
+.status{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.spinner{
+  width:14px;height:14px;border:2px solid var(--border);
+  border-top-color:var(--accent);border-radius:50%;
+  animation:spin .6s linear infinite;display:none;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+.spinner.active{display:block}
+
+/* Empty state */
+.empty-output{
+  flex:1;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;
+  gap:12px;color:var(--muted);text-align:center;padding:40px;
+}
+.empty-icon{font-size:48px;opacity:.3}
+.empty-title{font-size:14px;color:var(--muted)}
+.empty-sub{font-size:11px;color:var(--muted2);line-height:1.8}
+
+/* Result header */
+.result-header{
+  display:flex;align-items:center;justify-content:space-between;
+  margin-bottom:12px;
+}
+.result-tag{
+  font-size:10px;text-transform:uppercase;letter-spacing:1px;
+  padding:3px 10px;border-radius:20px;
+}
+.tag-translate{background:rgba(0,212,255,0.15);color:var(--accent);border:1px solid rgba(0,212,255,0.3)}
+.tag-write{background:rgba(0,255,136,0.15);color:var(--green);border:1px solid rgba(0,255,136,0.3)}
+.tag-explain{background:rgba(255,179,0,0.15);color:var(--amber);border:1px solid rgba(255,179,0,0.3)}
+.tag-fix{background:rgba(255,69,96,0.15);color:var(--red);border:1px solid rgba(255,69,96,0.3)}
+
+/* Scrollbars */
+.code-editor::-webkit-scrollbar{width:4px}
+.code-editor::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+
+/* Toast */
+.toast{
+  position:fixed;bottom:80px;left:50%;
+  transform:translateX(-50%) translateY(10px);
+  background:var(--surf3);border:1px solid var(--border);
+  color:var(--text);font-size:12px;padding:10px 20px;
+  border-radius:20px;opacity:0;transition:all .3s;z-index:999;white-space:nowrap;
+}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* Responsive */
+@media(max-width:768px){
+  .main{grid-template-columns:1fr;grid-template-rows:auto auto auto auto}
+  .panel{min-height:250px}
+  .action-bar{grid-column:1}
+}
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <div class="logo">
+    <div class="logo-icon">⚡</div>
+    Code<span>Shift</span>
+  </div>
+  <div class="header-right">
+    <div class="api-badge">
+      <div class="api-dot"></div>
+      Claude AI
+    </div>
+  </div>
+</div>
+
+<!-- API Key Setup -->
+<div class="api-setup">
+  <label>🔑 Claude API Key</label>
+  <input type="password" class="api-input" id="api-key" placeholder="sk-ant-api03-...  (get it from console.anthropic.com)">
+  <div class="api-note">Your key is never stored — only used in your browser session.</div>
+</div>
+
+<!-- Main -->
+<div class="main">
+
+  <!-- Mode Tabs -->
+  <div class="mode-tabs">
+    <button class="mode-tab active" onclick="setMode('translate')" id="tab-translate">⇄ Translate</button>
+    <button class="mode-tab" onclick="setMode('write')" id="tab-write">✦ Write Code</button>
+    <button class="mode-tab" onclick="setMode('explain')" id="tab-explain">◎ Explain</button>
+    <button class="mode-tab" onclick="setMode('fix')" id="tab-fix">⚠ Fix Bugs</button>
+  </div>
+
+  <!-- Left Panel (Input) -->
+  <div class="panel" id="left-panel">
+    <div class="panel-header">
+      <span class="panel-title" id="left-title">Input Code</span>
+      <div class="panel-actions">
+        <select class="lang-select" id="from-lang">
+          <option value="javascript">JavaScript</option>
+          <option value="typescript">TypeScript</option>
+          <option value="python">Python</option>
+          <option value="java">Java</option>
+          <option value="c">C</option>
+          <option value="cpp">C++</option>
+          <option value="csharp">C#</option>
+          <option value="php">PHP</option>
+          <option value="ruby">Ruby</option>
+          <option value="go">Go</option>
+          <option value="rust">Rust</option>
+          <option value="swift">Swift</option>
+          <option value="kotlin">Kotlin</option>
+          <option value="dart">Dart</option>
+          <option value="r">R</option>
+          <option value="sql">SQL</option>
+        </select>
+      </div>
+    </div>
+    <textarea class="code-editor" id="input-code" placeholder="// Paste your code here...
+// or describe what you want built (in Write Code mode)
+
+function example() {
+  console.log('Hello, World!');
+}"></textarea>
+  </div>
+
+  <!-- Right Panel (Output) -->
+  <div class="output-panel">
+    <div class="panel-header">
+      <span class="panel-title" id="right-title">Output</span>
+      <div class="panel-actions" id="to-lang-wrap">
+        <select class="lang-select" id="to-lang">
+          <option value="python">Python</option>
+          <option value="javascript">JavaScript</option>
+          <option value="typescript">TypeScript</option>
+          <option value="java">Java</option>
+          <option value="c">C</option>
+          <option value="cpp">C++</option>
+          <option value="csharp">C#</option>
+          <option value="php">PHP</option>
+          <option value="ruby">Ruby</option>
+          <option value="go">Go</option>
+          <option value="rust">Rust</option>
+          <option value="swift">Swift</option>
+          <option value="kotlin">Kotlin</option>
+          <option value="dart">Dart</option>
+          <option value="r">R</option>
+          <option value="sql">SQL</option>
+        </select>
+      </div>
+    </div>
+    <div class="output-content" id="output-content">
+      <div class="empty-output" id="empty-output">
+        <div class="empty-icon">⚡</div>
+        <div class="empty-title">Ready to CodeShift</div>
+        <div class="empty-sub">
+          ⇄ Translate — convert code between languages<br>
+          ✦ Write Code — describe a task, get code<br>
+          ◎ Explain — understand any code<br>
+          ⚠ Fix Bugs — paste broken code, get it fixed
+        </div>
+      </div>
+      <div id="result-area" style="display:none"></div>
+    </div>
+  </div>
+
+  <!-- Action Bar -->
+  <div class="action-bar">
+    <button class="run-btn" id="run-btn" onclick="runAction()">
+      <span id="run-icon">⚡</span>
+      <span id="run-label">Translate Code</span>
+    </button>
+    <button class="clear-btn" onclick="clearAll()">Clear</button>
+    <div class="status">
+      <div class="spinner" id="spinner"></div>
+      <span id="status-text"></span>
+    </div>
+    <button class="copy-btn" id="copy-btn" onclick="copyOutput()" style="display:none">Copy Output</button>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  let currentMode = 'translate';
+  let lastOutput = '';
+
+  const LANGUAGES = {
+    javascript:'JavaScript', typescript:'TypeScript', python:'Python',
+    java:'Java', c:'C', cpp:'C++', csharp:'C#', php:'PHP',
+    ruby:'Ruby', go:'Go', rust:'Rust', swift:'Swift',
+    kotlin:'Kotlin', dart:'Dart', r:'R', sql:'SQL'
+  };
+
+  function setMode(mode) {
+    currentMode = mode;
+    document.querySelectorAll('.mode-tab').forEach(t => t.classList.remove('active'));
+    document.getElementById(`tab-${mode}`).classList.add('active');
+
+    const toLangWrap = document.getElementById('to-lang-wrap');
+    const leftTitle = document.getElementById('left-title');
+    const rightTitle = document.getElementById('right-title');
+    const runLabel = document.getElementById('run-label');
+    const runIcon = document.getElementById('run-icon');
+    const inputCode = document.getElementById('input-code');
+
+    switch(mode) {
+      case 'translate':
+        leftTitle.textContent = 'Input Code';
+        rightTitle.textContent = 'Translated Code';
+        runLabel.textContent = 'Translate Code';
+        runIcon.textContent = '⇄';
+        toLangWrap.style.display = 'flex';
+        inputCode.placeholder = '// Paste your code here to translate it...';
+        break;
+      case 'write':
+        leftTitle.textContent = 'Describe Your Task';
+        rightTitle.textContent = 'Generated Code';
+        runLabel.textContent = 'Write Code';
+        runIcon.textContent = '✦';
+        toLangWrap.style.display = 'flex';
+        inputCode.placeholder = 'Describe what you want...\n\nExamples:\n- "A function that sorts a list of objects by date"\n- "A REST API endpoint for user login"\n- "A web scraper for product prices"';
+        break;
+      case 'explain':
+        leftTitle.textContent = 'Code to Explain';
+        rightTitle.textContent = 'Explanation';
+        runLabel.textContent = 'Explain Code';
+        runIcon.textContent = '◎';
+        toLangWrap.style.display = 'none';
+        inputCode.placeholder = '// Paste any code here and I\'ll explain it in plain English...';
+        break;
+      case 'fix':
+        leftTitle.textContent = 'Broken Code';
+        rightTitle.textContent = 'Fixed Code + Explanation';
+        runLabel.textContent = 'Fix Bugs';
+        runIcon.textContent = '⚠';
+        toLangWrap.style.display = 'none';
+        inputCode.placeholder = '// Paste your buggy code here...\n// Optionally describe the error you\'re getting';
+        break;
+    }
+  }
+
+  async function runAction() {
+    const apiKey = document.getElementById('api-key').value.trim();
+    if (!apiKey) { showToast('⚠ Please enter your Claude API key first!'); return; }
+
+    const input = document.getElementById('input-code').value.trim();
+    if (!input) { showToast('⚠ Please enter some code or a task first!'); return; }
+
+    const fromLang = LANGUAGES[document.getElementById('from-lang').value];
+    const toLang = LANGUAGES[document.getElementById('to-lang').value];
+
+    // Build prompt based on mode
+    let prompt = '';
+    let tagClass = '';
+    let tagText = '';
+
+    switch(currentMode) {
+      case 'translate':
+        prompt = `You are an expert programmer. Translate the following ${fromLang} code to ${toLang}.
+
+Rules:
+- Preserve all logic and functionality exactly
+- Use idiomatic ${toLang} patterns and conventions
+- Add brief comments where the translation differs significantly
+- Return ONLY the translated code, no explanation before or after
+- Do not wrap in markdown backticks
+
+${fromLang} code:
+${input}`;
+        tagClass = 'tag-translate';
+        tagText = `⇄ ${fromLang} → ${toLang}`;
+        break;
+
+      case 'write':
+        prompt = `You are an expert ${toLang} developer. Write clean, production-ready ${toLang} code for the following task:
+
+${input}
+
+Rules:
+- Write clean, well-commented code
+- Use best practices for ${toLang}
+- Return ONLY the code, no explanation before or after
+- Do not wrap in markdown backticks`;
+        tagClass = 'tag-write';
+        tagText = `✦ Generated ${toLang}`;
+        break;
+
+      case 'explain':
+        prompt = `You are an expert programmer and teacher. Explain the following code in clear, plain English.
+
+Code:
+${input}
+
+Provide:
+1. A brief overview of what the code does
+2. A line-by-line or section-by-section breakdown
+3. Any important patterns, techniques, or potential issues you notice
+4. A simple analogy if helpful
+
+Write in a friendly, clear style.`;
+        tagClass = 'tag-explain';
+        tagText = '◎ Explanation';
+        break;
+
+      case 'fix':
+        prompt = `You are an expert debugger. Find and fix all bugs in the following code.
+
+Code:
+${input}
+
+Provide:
+1. The fixed code (complete, ready to use)
+2. A clear list of what bugs you found and fixed
+3. Brief explanation of why each fix was needed
+
+Format your response as:
+FIXED CODE:
+[the complete fixed code here]
+
+BUGS FOUND & FIXED:
+[numbered list of bugs and fixes]`;
+        tagClass = 'tag-fix';
+        tagText = '⚠ Bugs Fixed';
+        break;
+    }
+
+    // UI loading state
+    setLoading(true);
+    document.getElementById('status-text').textContent = 'Processing...';
+
+    try {
+      const response = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true'
+        },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-20250514',
+          max_tokens: 4000,
+          messages: [{ role: 'user', content: prompt }]
+        })
+      });
+
+      if (!response.ok) {
+        const err = await response.json();
+        throw new Error(err.error?.message || 'API Error');
+      }
+
+      const data = await response.json();
+      const result = data.content[0].text;
+      lastOutput = result;
+
+      displayResult(result, tagClass, tagText);
+      document.getElementById('status-text').textContent = '✓ Done!';
+      document.getElementById('copy-btn').style.display = 'block';
+      setTimeout(() => document.getElementById('status-text').textContent = '', 3000);
+
+    } catch(e) {
+      document.getElementById('status-text').textContent = '✗ ' + e.message;
+      showToast('❌ ' + e.message);
+    }
+
+    setLoading(false);
+  }
+
+  function displayResult(text, tagClass, tagText) {
+    document.getElementById('empty-output').style.display = 'none';
+    const area = document.getElementById('result-area');
+    area.style.display = 'block';
+
+    // Check if it's code or text output
+    const isCodeMode = currentMode === 'translate' || currentMode === 'write';
+    const isFixMode = currentMode === 'fix';
+
+    let html = `<div class="result-header">
+      <span class="result-tag ${tagClass}">${tagText}</span>
+    </div>`;
+
+    if (isFixMode) {
+      // Split fixed code from explanation
+      const parts = text.split(/BUGS FOUND & FIXED:/i);
+      if (parts.length > 1) {
+        const codepart = parts[0].replace(/FIXED CODE:/i,'').trim();
+        const bugspart = parts[1].trim();
+        const lang = document.getElementById('from-lang').value;
+        html += `<pre><code class="language-${lang}">${escHtml(codepart)}</code></pre>`;
+        html += `<div style="margin-top:16px;padding:14px;background:var(--surf2);border:1px solid var(--border);border-radius:10px;font-size:12px;line-height:1.8;color:var(--amber)"><strong style="color:var(--red)">🐛 Bugs Found & Fixed:</strong><br><br>${escHtml(bugspart)}</div>`;
+      } else {
+        html += `<pre><code>${escHtml(text)}</code></pre>`;
+      }
+    } else if (isCodeMode) {
+      const lang = currentMode === 'translate' ? document.getElementById('to-lang').value : document.getElementById('to-lang').value;
+      html += `<pre><code class="language-${lang}">${escHtml(text)}</code></pre>`;
+    } else {
+      // Explanation — plain text
+      html += `<div class="output-text">${escHtml(text)}</div>`;
+    }
+
+    area.innerHTML = html;
+
+    // Syntax highlight
+    area.querySelectorAll('pre code').forEach(el => hljs.highlightElement(el));
+  }
+
+  function clearAll() {
+    document.getElementById('input-code').value = '';
+    document.getElementById('empty-output').style.display = 'flex';
+    document.getElementById('result-area').style.display = 'none';
+    document.getElementById('result-area').innerHTML = '';
+    document.getElementById('copy-btn').style.display = 'none';
+    document.getElementById('status-text').textContent = '';
+    lastOutput = '';
+  }
+
+  function copyOutput() {
+    if (!lastOutput) return;
+    navigator.clipboard.writeText(lastOutput).then(() => showToast('✓ Copied to clipboard!'));
+  }
+
+  function setLoading(state) {
+    document.getElementById('run-btn').disabled = state;
+    document.getElementById('spinner').classList.toggle('active', state);
+  }
+
+  function escHtml(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg; t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2500);
+  }
+
+  // Save API key in session
+  document.getElementById('api-key').addEventListener('input', function() {
+    sessionStorage.setItem('codeshift_key', this.value);
+  });
+  const saved = sessionStorage.getItem('codeshift_key');
+  if (saved) document.getElementById('api-key').value = saved;
+</script>
+</body>
+</html>
